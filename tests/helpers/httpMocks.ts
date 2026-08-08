@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import type { Pool } from "pg";
 
 export interface MockResponse {
   res: Response;
@@ -33,6 +34,9 @@ export interface MockRequestInit {
   method?: string;
   originalUrl?: string;
   headers?: Record<string, string>;
+  params?: Record<string, string>;
+  body?: unknown;
+  pool?: Pool;
 }
 
 export function mockRequest(init: MockRequestInit = {}): Request {
@@ -40,5 +44,8 @@ export function mockRequest(init: MockRequestInit = {}): Request {
     method: init.method ?? "GET",
     originalUrl: init.originalUrl ?? "/",
     headers: init.headers ?? {},
+    params: init.params ?? {},
+    body: init.body ?? {},
+    pool: init.pool,
   } as unknown as Request;
 }
