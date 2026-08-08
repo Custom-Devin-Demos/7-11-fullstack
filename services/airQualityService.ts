@@ -7,6 +7,7 @@ import {
 } from "../repositories/airQualityRepository.js";
 import type { AirQualityRow } from "../types/db.js";
 import { HttpError } from "../types/http.js";
+import { AlertService } from "./alerting/alertService.js";
 
 export const TREND_LIMIT = 50;
 
@@ -17,9 +18,11 @@ export interface AirQualityTrend {
 
 export class AirQualityService {
   private readonly repository: AirQualityRepository;
+  private readonly alerts: AlertService;
 
   constructor(pool: Pool) {
     this.repository = new AirQualityRepository(pool);
+    this.alerts = new AlertService(pool);
   }
 
   listReadings(): Promise<AirQualityRow[]> {
@@ -48,7 +51,14 @@ export class AirQualityService {
     return { device_id: deviceId, trend };
   }
 
-  createReading(input: CreateAirQualityInput): Promise<AirQualityRow> {
-    return this.repository.create(input);
+  async createReading(input: CreateAirQualityInput): Promise<AirQualityRow> {
+    const reading = await this.repository.create(input);
+    await this.alerts.processReading(
+      "airquality",
+      reading.device_id ?? input.device_id,
+      { smoke: input.smoke, propane: input.propane, co2: input.co2 },
+      reading.created_at,
+    );
+    return reading;
   }
 }

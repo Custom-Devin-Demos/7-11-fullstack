@@ -1,4 +1,5 @@
 import express from "express";
+import { SensorIngestService } from "../../services/sensorIngestService.js";
 import type { PulseRow } from "../../types/db.js";
 import type { DeviceIdParam } from "../../types/http.js";
 
@@ -80,12 +81,15 @@ router.post<Record<string, string>, unknown, CreatePulseBody>(
   async (req, res, next) => {
     const { device_id, pulse } = req.body;
     try {
-      const result = await req.pool.query<PulseRow>(
-        `INSERT INTO pulse (device_id, pulse)
-         VALUES ($1, $2) RETURNING *`,
-        [device_id, pulse],
-      );
-      res.status(201).json(result.rows[0]);
+      if (!device_id) {
+        res.status(400).json({ message: "device_id is required" });
+        return;
+      }
+      const reading = await new SensorIngestService(req.pool).createPulse({
+        device_id,
+        pulse: pulse ?? null,
+      });
+      res.status(201).json(reading);
     } catch (err) {
       next(err);
     }

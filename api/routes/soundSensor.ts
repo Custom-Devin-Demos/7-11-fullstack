@@ -1,4 +1,5 @@
 import express from "express";
+import { SensorIngestService } from "../../services/sensorIngestService.js";
 import type { SoundLevelRow } from "../../types/db.js";
 import type { DeviceIdParam } from "../../types/http.js";
 
@@ -82,12 +83,15 @@ router.post<Record<string, string>, unknown, CreateSoundBody>(
   async (req, res, next) => {
     const { device_id, sound } = req.body;
     try {
-      const result = await req.pool.query<SoundLevelRow>(
-        `INSERT INTO soundlevel (device_id, sound)
-         VALUES ($1, $2) RETURNING *`,
-        [device_id, sound],
-      );
-      res.status(201).json(result.rows[0]);
+      if (!device_id) {
+        res.status(400).json({ message: "device_id is required" });
+        return;
+      }
+      const reading = await new SensorIngestService(req.pool).createSound({
+        device_id,
+        sound: sound ?? null,
+      });
+      res.status(201).json(reading);
     } catch (err) {
       next(err);
     }

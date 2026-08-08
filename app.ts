@@ -5,6 +5,7 @@ import loggerMiddleware from "./controllers/middleware/logger.js";
 import { getPool } from "./models/db.js";
 
 import airQualityRoute from "./api/routes/airQualitySensor.js";
+import alertRoute from "./api/routes/alerts.js";
 import companyRoute from "./api/routes/company.js";
 import deviceRoute from "./api/routes/device.js";
 import gpsRoute from "./api/routes/gpsSensor.js";
@@ -30,6 +31,7 @@ export function createApp(): Express {
 
   app.use("/error", testErrorRoute);
   app.use("/api/airQuality", airQualityRoute);
+  app.use("/api/alerts", alertRoute);
   app.use("/api/gps", gpsRoute);
   app.use("/api/pulse", pulseRoute);
   app.use("/api/sound", soundRoute);
