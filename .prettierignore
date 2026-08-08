@@ -2,3 +2,6 @@ dist
 node_modules
 package-lock.json
 *.log
+
+# The mobile app formats itself with its own Prettier config
+mobile/
