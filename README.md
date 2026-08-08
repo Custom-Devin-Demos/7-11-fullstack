@@ -76,8 +76,18 @@ Middleware order in `app.ts`: `express.json()` → `loggerMiddleware` (Morgan �
 │   └── http.ts                     # HttpError and shared request/response types
 │
 ├── docs/
-│   ├── swagger.ts                  # Swagger UI setup, served at /api-docs
-│   └── *Swagger.js                 # JSDoc OpenAPI annotations per resource
+│   ├── openapi.ts                  # Spec-first OpenAPI 3 document (typed)
+│   ├── components.ts               # Reusable schemas, parameters, responses
+│   └── swagger.ts                  # Swagger UI at /api-docs, raw spec at /api-docs.json
+│
+├── client/
+│   ├── schema.ts                   # Generated from openapi.json (do not edit)
+│   └── index.ts                    # Typed client: SensorApiClient / createClient
+│
+├── scripts/
+│   └── generateOpenapi.ts          # Validates the spec and writes openapi.json
+│
+├── openapi.json                    # Generated spec, committed for consumers
 │
 ├── .env.example                    # Required environment variables
 ├── eslint.config.js                # ESLint (typed) + Prettier compatibility
@@ -141,7 +151,67 @@ Swagger Docs: [http://localhost:8000/api-docs](http://localhost:8000/api-docs)
 | Sound       | `/api/sound`                  | `GET`, `POST` |
 | Temperature | `/api/temp`                   | `GET`, `POST` |
 
-Every sensor resource also exposes `/:id/latest-data` (most recent values for a device) and `/:id/trend` (last 50 readings).
+Every sensor resource also exposes `/:id/latest-data` (most recent values for a device) and `/:id/trend` (last 50 readings). `GET /error` deliberately throws, to exercise the global error handler.
+
+---
+
+## 📄 OpenAPI Spec
+
+The spec is **spec-first** and hand-written in `docs/openapi.ts`, typed as `OpenAPIV3.Document`, so `npm run typecheck` catches structural mistakes. It covers every mounted route, the bearer-JWT security scheme and the real error envelopes (`{ message, details }` from the error handler, `{ message }` for 404s, `{ error }` for auth failures).
+
+```bash
+npm run openapi:generate   # validate the spec and write openapi.json
+npm run openapi:check      # fail if the committed openapi.json has drifted (for CI)
+```
+
+- Swagger UI: [http://localhost:8000/api-docs](http://localhost:8000/api-docs)
+- Raw spec: [http://localhost:8000/api-docs.json](http://localhost:8000/api-docs.json)
+
+`openapi.json` is generated and committed; edit `docs/openapi.ts` (and `docs/components.ts`) and regenerate rather than editing it by hand. It is Prettier-ignored, so `npm run openapi:check` can compare bytes exactly.
+
+> Note: `pg` returns `DECIMAL` columns as **strings**, so measurements such as `smoke` or `temperature` are strings in responses even though request bodies take numbers. The spec reflects this.
+
+---
+
+## 🧑‍💻 Typed Client
+
+`client/schema.ts` is generated from `openapi.json` with `openapi-typescript`; `client/index.ts` is a hand-written thin `fetch` wrapper and the only entry point consumers should import.
+
+```bash
+npm run client:generate    # regenerate client/schema.ts from openapi.json
+npm run codegen            # openapi:generate + client:generate
+```
+
+```ts
+import { createClient, ApiError } from "./client/index.js";
+
+const api = createClient({ baseUrl: "http://localhost:8000" });
+
+await api.createDevice({ id: "device-1" });
+await api.airQuality.create({ device_id: "device-1", smoke: 5.2 });
+
+const latest = await api.airQuality.latest("device-1"); // AirQualityLatest
+const trend = await api.temperature.trend("device-1"); // TemperatureTrend
+
+await api.login({ email: "user@example.com", password: "secret" }); // stores the JWT
+const { user } = await api.getProtected();
+
+try {
+  await api.pulse.latest("unknown");
+} catch (err) {
+  if (err instanceof ApiError) console.error(err.status, err.body);
+}
+```
+
+| Surface                                                         | Description                                                        |
+| --------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `api.airQuality` / `gps` / `pulse` / `sound` / `temperature`    | `list()`, `latest(deviceId)`, `trend(deviceId)`, `create(reading)` |
+| `api.listDevices()` / `createDevice()`                          | Device registry                                                    |
+| `api.getDeviceLatest()` / `getDeviceTrend()`                    | Cross-sensor views for one device                                  |
+| `api.listCompanies()` / `createCompany()`                       | Companies                                                          |
+| `api.listUsers()` / `register()` / `login()` / `getProtected()` | Users; `login()` stores the JWT, `setToken()` sets it manually     |
+
+All request/response types are re-exported from `client/index.ts` (e.g. `AirQualityReading`, `DeviceTrend`, `LoginResponse`). Non-2xx responses reject with `ApiError` carrying `status` and the parsed error body.
 
 ---
 
@@ -186,6 +256,13 @@ Every sensor resource also exposes `/:id/latest-data` (most recent values for a 
 | `npm run format`       | Format with Prettier                   |
 | `npm run format:check` | Verify formatting                      |
 | `npm test`             | Placeholder until the test suite lands |
+
+| Codegen command            | Description                                       |
+| -------------------------- | ------------------------------------------------- |
+| `npm run openapi:generate` | Validate `docs/openapi.ts` → write `openapi.json` |
+| `npm run openapi:check`    | Verify `openapi.json` is valid and not drifted    |
+| `npm run client:generate`  | Regenerate `client/schema.ts` from `openapi.json` |
+| `npm run codegen`          | Both of the above, in order                       |
 
 ---
 

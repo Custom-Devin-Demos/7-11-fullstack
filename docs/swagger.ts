@@ -1,22 +1,12 @@
 import type { Express } from "express";
-import swaggerJsDoc from "swagger-jsdoc";
 import swaggerUi from "swagger-ui-express";
-
-const swaggerDocs = swaggerJsDoc({
-  swaggerDefinition: {
-    openapi: "3.0.0",
-    info: {
-      title: "API Documentation",
-      version: "1.0.0",
-      description: "API for IoT sensor data",
-    },
-    servers: [{ url: "http://localhost:8000/api" }],
-  },
-  apis: ["./docs/*Swagger.js"],
-});
+import { openApiDocument } from "./openapi.js";
 
 const setupSwagger = (app: Express): void => {
-  app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerDocs));
+  app.get("/api-docs.json", (_req, res) => {
+    res.status(200).json(openApiDocument);
+  });
+  app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(openApiDocument));
 };
 
 export default setupSwagger;

@@ -1,0 +1,2366 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "7-11 Sensor API",
+    "version": "1.0.0",
+    "description": "REST API for IoT sensor data (air quality, GPS, pulse, sound level, temperature) plus device, company and user management.\n\nNote that PostgreSQL `DECIMAL` columns are serialized by `pg` as **strings**, so measurement fields such as `smoke` or `temperature` are strings in responses even though they are numbers in request bodies."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8000",
+      "description": "Local development server"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Meta",
+      "description": "Liveness and error-handler probes"
+    },
+    {
+      "name": "AirQuality",
+      "description": "Air quality sensor data"
+    },
+    {
+      "name": "Gps",
+      "description": "GPS position data"
+    },
+    {
+      "name": "Pulse",
+      "description": "Pulse sensor data"
+    },
+    {
+      "name": "Sound",
+      "description": "Sound level sensor data"
+    },
+    {
+      "name": "Temperature",
+      "description": "Temperature sensor data"
+    },
+    {
+      "name": "Device",
+      "description": "Devices and cross-sensor device views"
+    },
+    {
+      "name": "Company",
+      "description": "Companies owning users and devices"
+    },
+    {
+      "name": "Users",
+      "description": "Registration, login and JWT-protected access"
+    }
+  ],
+  "paths": {
+    "/": {
+      "get": {
+        "tags": [
+          "Meta"
+        ],
+        "operationId": "getRoot",
+        "summary": "Liveness check",
+        "responses": {
+          "200": {
+            "description": "Static greeting.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string",
+                  "example": "Hello, World!"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/error": {
+      "get": {
+        "tags": [
+          "Meta"
+        ],
+        "operationId": "triggerError",
+        "summary": "Throw on purpose to exercise the global error handler",
+        "responses": {
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/device": {
+      "get": {
+        "tags": [
+          "Device"
+        ],
+        "operationId": "listDevices",
+        "summary": "List every registered device",
+        "responses": {
+          "200": {
+            "description": "All devices.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Device"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Device"
+        ],
+        "operationId": "createDevice",
+        "summary": "Register a device",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The stored device.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/device/{id}/latest-data": {
+      "get": {
+        "tags": [
+          "Device"
+        ],
+        "operationId": "getLatestDeviceData",
+        "summary": "Most recent reading of every sensor for one device",
+        "description": "Never 404s: an unknown device id yields 200 with every `latest_*` field `null`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Device id (`device.id`).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Latest values across all sensors. Sensors without readings are `null`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceLatest"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/device/{id}/trend": {
+      "get": {
+        "tags": [
+          "Device"
+        ],
+        "operationId": "getDeviceTrend",
+        "summary": "Last 50 readings per sensor for one device",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Device id (`device.id`).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Per-sensor trends, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceTrend"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/company": {
+      "get": {
+        "tags": [
+          "Company"
+        ],
+        "operationId": "listCompanies",
+        "summary": "List every company",
+        "responses": {
+          "200": {
+            "description": "All companies.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Company"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Company"
+        ],
+        "operationId": "createCompany",
+        "summary": "Create a company",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The stored company.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Company"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "operationId": "listUsers",
+        "summary": "List every user",
+        "description": "Uses `SELECT *`, so the response includes each user's `password_hash`.",
+        "responses": {
+          "200": {
+            "description": "All users.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/User"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/register": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "operationId": "registerUser",
+        "summary": "Register a user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The user was created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`email` or `password` is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/login": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "operationId": "loginUser",
+        "summary": "Exchange credentials for a JWT",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed JWT plus the user's device id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`email` or `password` is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown email or wrong password.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/protected": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "operationId": "getProtected",
+        "summary": "Echo the caller's JWT claims",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The decoded JWT payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtectedResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `Authorization` header or bearer token is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token is invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airQuality": {
+      "get": {
+        "tags": [
+          "AirQuality"
+        ],
+        "operationId": "listAirQuality",
+        "summary": "List every air quality reading",
+        "responses": {
+          "200": {
+            "description": "All air quality readings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AirQualityReading"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "AirQuality"
+        ],
+        "operationId": "createAirQuality",
+        "summary": "Store a new air quality reading",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AirQualityCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The stored air quality reading.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AirQualityReading"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`device_id` is missing from the request body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airQuality/{id}/latest-data": {
+      "get": {
+        "tags": [
+          "AirQuality"
+        ],
+        "operationId": "getLatestAirQuality",
+        "summary": "Most recent air quality values for one device",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Device id (`device.id`).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Latest air quality values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AirQualityLatest"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The device has no air quality readings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airQuality/{id}/trend": {
+      "get": {
+        "tags": [
+          "AirQuality"
+        ],
+        "operationId": "getAirQualityTrend",
+        "summary": "Last 50 air quality readings for one device",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Device id (`device.id`).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "air quality trend, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AirQualityTrend"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The device has no air quality readings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gps": {
+      "get": {
+        "tags": [
+          "Gps"
+        ],
+        "operationId": "listGps",
+        "summary": "List every GPS position reading",
+        "responses": {
+          "200": {
+            "description": "All GPS position readings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PositionReading"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Gps"
+        ],
+        "operationId": "createGps",
+        "summary": "Store a new GPS position reading",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PositionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The stored GPS position reading.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionReading"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gps/{id}/latest-data": {
+      "get": {
+        "tags": [
+          "Gps"
+        ],
+        "operationId": "getLatestGps",
+        "summary": "Most recent GPS position values for one device",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Device id (`device.id`).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Latest GPS position values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionLatest"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The device has no GPS position readings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gps/{id}/trend": {
+      "get": {
+        "tags": [
+          "Gps"
+        ],
+        "operationId": "getGpsTrend",
+        "summary": "Last 50 GPS position readings for one device",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Device id (`device.id`).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GPS position trend, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionTrend"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The device has no GPS position readings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pulse": {
+      "get": {
+        "tags": [
+          "Pulse"
+        ],
+        "operationId": "listPulse",
+        "summary": "List every pulse reading",
+        "responses": {
+          "200": {
+            "description": "All pulse readings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PulseReading"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Pulse"
+        ],
+        "operationId": "createPulse",
+        "summary": "Store a new pulse reading",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PulseCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The stored pulse reading.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PulseReading"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pulse/{id}/latest-data": {
+      "get": {
+        "tags": [
+          "Pulse"
+        ],
+        "operationId": "getLatestPulse",
+        "summary": "Most recent pulse values for one device",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Device id (`device.id`).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Latest pulse values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PulseLatest"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The device has no pulse readings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pulse/{id}/trend": {
+      "get": {
+        "tags": [
+          "Pulse"
+        ],
+        "operationId": "getPulseTrend",
+        "summary": "Last 50 pulse readings for one device",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Device id (`device.id`).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "pulse trend, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PulseTrend"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The device has no pulse readings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sound": {
+      "get": {
+        "tags": [
+          "Sound"
+        ],
+        "operationId": "listSound",
+        "summary": "List every sound level reading",
+        "responses": {
+          "200": {
+            "description": "All sound level readings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SoundLevelReading"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Sound"
+        ],
+        "operationId": "createSound",
+        "summary": "Store a new sound level reading",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SoundLevelCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The stored sound level reading.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoundLevelReading"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sound/{id}/latest-data": {
+      "get": {
+        "tags": [
+          "Sound"
+        ],
+        "operationId": "getLatestSound",
+        "summary": "Most recent sound level values for one device",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Device id (`device.id`).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Latest sound level values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoundLevelLatest"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The device has no sound level readings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sound/{id}/trend": {
+      "get": {
+        "tags": [
+          "Sound"
+        ],
+        "operationId": "getSoundTrend",
+        "summary": "Last 50 sound level readings for one device",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Device id (`device.id`).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "sound level trend, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoundLevelTrend"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The device has no sound level readings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/temp": {
+      "get": {
+        "tags": [
+          "Temperature"
+        ],
+        "operationId": "listTemperature",
+        "summary": "List every temperature reading",
+        "responses": {
+          "200": {
+            "description": "All temperature readings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TemperatureReading"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Temperature"
+        ],
+        "operationId": "createTemperature",
+        "summary": "Store a new temperature reading",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemperatureCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The stored temperature reading.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemperatureReading"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/temp/{id}/latest-data": {
+      "get": {
+        "tags": [
+          "Temperature"
+        ],
+        "operationId": "getLatestTemperature",
+        "summary": "Most recent temperature values for one device",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Device id (`device.id`).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Latest temperature values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemperatureLatest"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The device has no temperature readings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/temp/{id}/trend": {
+      "get": {
+        "tags": [
+          "Temperature"
+        ],
+        "operationId": "getTemperatureTrend",
+        "summary": "Last 50 temperature readings for one device",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Device id (`device.id`).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "temperature trend, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemperatureTrend"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The device has no temperature readings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; produced by the global error handler.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Envelope produced by the global `errorHandler` for unhandled errors.",
+        "required": [
+          "message",
+          "details"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "an internal server error"
+          },
+          "details": {
+            "type": "string",
+            "example": "please try again later"
+          }
+        }
+      },
+      "MessageResponse": {
+        "type": "object",
+        "description": "Envelope used for 404s and other handled failures.",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "AuthErrorResponse": {
+        "type": "object",
+        "description": "Envelope used by the JWT middleware and the register/login handlers.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "Company": {
+        "type": "object",
+        "required": [
+          "id",
+          "company_name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "company_name": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "CompanyCreate": {
+        "type": "object",
+        "properties": {
+          "company_name": {
+            "type": "string"
+          }
+        }
+      },
+      "Device": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 150
+          }
+        }
+      },
+      "DeviceCreate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 150
+          }
+        }
+      },
+      "User": {
+        "type": "object",
+        "description": "A `users` row. `GET /api/users` uses `SELECT *`, so `password_hash` is included.",
+        "required": [
+          "id",
+          "company_id",
+          "firstname",
+          "surname",
+          "password_hash",
+          "email",
+          "phonenumber",
+          "device_id",
+          "role"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "company_id": {
+            "type": "integer",
+            "nullable": true
+          },
+          "firstname": {
+            "type": "string",
+            "nullable": true
+          },
+          "surname": {
+            "type": "string",
+            "nullable": true
+          },
+          "password_hash": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "phonenumber": {
+            "type": "integer",
+            "nullable": true
+          },
+          "device_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "role": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "company_id": {
+            "type": "integer"
+          },
+          "firstname": {
+            "type": "string"
+          },
+          "surname": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "format": "password"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "phonenumber": {
+            "type": "integer"
+          },
+          "device_id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "default": "user"
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "format": "password"
+          }
+        }
+      },
+      "LoginResponse": {
+        "type": "object",
+        "required": [
+          "message",
+          "token",
+          "device_id"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "Login successful!"
+          },
+          "token": {
+            "type": "string",
+            "description": "Signed JWT, valid for `JWT_EXPIRES_IN`."
+          },
+          "device_id": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "AuthPayload": {
+        "type": "object",
+        "description": "Decoded JWT claims for the authenticated user.",
+        "required": [
+          "email",
+          "device_id"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "device_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "role": {
+            "type": "string"
+          },
+          "iat": {
+            "type": "integer"
+          },
+          "exp": {
+            "type": "integer"
+          }
+        }
+      },
+      "ProtectedResponse": {
+        "type": "object",
+        "required": [
+          "user"
+        ],
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/AuthPayload"
+          }
+        }
+      },
+      "AirQualityReading": {
+        "type": "object",
+        "description": "A single airquality row as returned by `SELECT *`.",
+        "required": [
+          "id",
+          "device_id",
+          "smoke",
+          "propane",
+          "co2",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "device_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "smoke": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "propane": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "co2": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AirQualityCreate": {
+        "type": "object",
+        "required": [
+          "device_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "smoke": {
+            "type": "number",
+            "nullable": true
+          },
+          "propane": {
+            "type": "number",
+            "nullable": true
+          },
+          "co2": {
+            "type": "number",
+            "nullable": true
+          }
+        }
+      },
+      "AirQualityLatest": {
+        "type": "object",
+        "description": "Most recent values for a device. Every measurement is prefixed with `latest_`.",
+        "required": [
+          "device_id",
+          "latest_smoke",
+          "latest_propane",
+          "latest_co2",
+          "latest_timestamp"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "latest_smoke": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "latest_propane": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "latest_co2": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "latest_timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "AirQualityTrendPoint": {
+        "type": "object",
+        "required": [
+          "smoke",
+          "propane",
+          "co2",
+          "created_at"
+        ],
+        "properties": {
+          "smoke": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "propane": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "co2": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AirQualityTrend": {
+        "type": "object",
+        "description": "Up to the 50 most recent readings, newest first.",
+        "required": [
+          "device_id",
+          "trend"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AirQualityTrendPoint"
+            }
+          }
+        }
+      },
+      "TemperatureReading": {
+        "type": "object",
+        "description": "A single temperature row as returned by `SELECT *`.",
+        "required": [
+          "id",
+          "device_id",
+          "temperature",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "device_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "temperature": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TemperatureCreate": {
+        "type": "object",
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "temperature": {
+            "type": "number",
+            "nullable": true
+          }
+        }
+      },
+      "TemperatureLatest": {
+        "type": "object",
+        "description": "Most recent values for a device. Every measurement is prefixed with `latest_`.",
+        "required": [
+          "device_id",
+          "latest_temperature",
+          "latest_timestamp"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "latest_temperature": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "latest_timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "TemperatureTrendPoint": {
+        "type": "object",
+        "required": [
+          "temperature",
+          "created_at"
+        ],
+        "properties": {
+          "temperature": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TemperatureTrend": {
+        "type": "object",
+        "description": "Up to the 50 most recent readings, newest first.",
+        "required": [
+          "device_id",
+          "trend"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemperatureTrendPoint"
+            }
+          }
+        }
+      },
+      "SoundLevelReading": {
+        "type": "object",
+        "description": "A single soundlevel row as returned by `SELECT *`.",
+        "required": [
+          "id",
+          "device_id",
+          "sound",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "device_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "sound": {
+            "type": "integer",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SoundLevelCreate": {
+        "type": "object",
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "sound": {
+            "type": "integer",
+            "nullable": true
+          }
+        }
+      },
+      "SoundLevelLatest": {
+        "type": "object",
+        "description": "Most recent values for a device. Every measurement is prefixed with `latest_`.",
+        "required": [
+          "device_id",
+          "latest_sound",
+          "latest_timestamp"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "latest_sound": {
+            "type": "integer",
+            "nullable": true
+          },
+          "latest_timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "SoundLevelTrendPoint": {
+        "type": "object",
+        "required": [
+          "sound",
+          "created_at"
+        ],
+        "properties": {
+          "sound": {
+            "type": "integer",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SoundLevelTrend": {
+        "type": "object",
+        "description": "Up to the 50 most recent readings, newest first.",
+        "required": [
+          "device_id",
+          "trend"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SoundLevelTrendPoint"
+            }
+          }
+        }
+      },
+      "PulseReading": {
+        "type": "object",
+        "description": "A single pulse row as returned by `SELECT *`.",
+        "required": [
+          "id",
+          "device_id",
+          "pulse",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "device_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "pulse": {
+            "type": "integer",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PulseCreate": {
+        "type": "object",
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "pulse": {
+            "type": "integer",
+            "nullable": true
+          }
+        }
+      },
+      "PulseLatest": {
+        "type": "object",
+        "description": "Most recent values for a device. Every measurement is prefixed with `latest_`.",
+        "required": [
+          "device_id",
+          "latest_pulse",
+          "latest_timestamp"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "latest_pulse": {
+            "type": "integer",
+            "nullable": true
+          },
+          "latest_timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "PulseTrendPoint": {
+        "type": "object",
+        "required": [
+          "pulse",
+          "created_at"
+        ],
+        "properties": {
+          "pulse": {
+            "type": "integer",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PulseTrend": {
+        "type": "object",
+        "description": "Up to the 50 most recent readings, newest first.",
+        "required": [
+          "device_id",
+          "trend"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PulseTrendPoint"
+            }
+          }
+        }
+      },
+      "PositionReading": {
+        "type": "object",
+        "description": "A single position row as returned by `SELECT *`.",
+        "required": [
+          "id",
+          "device_id",
+          "latitude",
+          "longitude",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "device_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "latitude": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "longitude": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PositionCreate": {
+        "type": "object",
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number",
+            "nullable": true
+          },
+          "longitude": {
+            "type": "number",
+            "nullable": true
+          }
+        }
+      },
+      "PositionLatest": {
+        "type": "object",
+        "description": "Most recent values for a device. Every measurement is prefixed with `latest_`.",
+        "required": [
+          "device_id",
+          "latest_longitude",
+          "latest_latitude",
+          "latest_timestamp"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "latest_longitude": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "latest_latitude": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "latest_timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "PositionTrendPoint": {
+        "type": "object",
+        "required": [
+          "longitude",
+          "latitude",
+          "created_at"
+        ],
+        "properties": {
+          "longitude": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "latitude": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PositionTrend": {
+        "type": "object",
+        "description": "Up to the 50 most recent readings, newest first.",
+        "required": [
+          "device_id",
+          "trend"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PositionTrendPoint"
+            }
+          }
+        }
+      },
+      "DeviceLatest": {
+        "type": "object",
+        "description": "Most recent reading of every sensor for one device. `latest_timestamp` comes from the `position` table.",
+        "required": [
+          "device_id",
+          "latest_temperature",
+          "latest_pulse",
+          "latest_smoke",
+          "latest_propane",
+          "latest_co2",
+          "latest_sound",
+          "latest_latitude",
+          "latest_longitude",
+          "latest_timestamp"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "latest_temperature": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "latest_pulse": {
+            "type": "integer",
+            "nullable": true
+          },
+          "latest_smoke": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "latest_propane": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "latest_co2": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "latest_sound": {
+            "type": "integer",
+            "nullable": true
+          },
+          "latest_latitude": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "latest_longitude": {
+            "type": "string",
+            "nullable": true,
+            "description": "DECIMAL column; pg serializes it as a string."
+          },
+          "latest_timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "DeviceTrend": {
+        "type": "object",
+        "description": "Up to the 50 most recent readings per sensor for one device, newest first. Unlike the sensor trend endpoints this never 404s; missing sensors yield empty arrays.",
+        "required": [
+          "device_id",
+          "trend"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "trend": {
+            "type": "object",
+            "required": [
+              "temperature",
+              "airquality",
+              "pulse",
+              "position",
+              "soundlevel"
+            ],
+            "properties": {
+              "temperature": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TemperatureTrendPoint"
+                }
+              },
+              "airquality": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AirQualityTrendPoint"
+                }
+              },
+              "pulse": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PulseTrendPoint"
+                }
+              },
+              "position": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PositionTrendPoint"
+                }
+              },
+              "soundlevel": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SoundLevelTrendPoint"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "JWT issued by `POST /api/users/login`. Send it as `Authorization: Bearer <token>`."
+      }
+    }
+  }
+}
