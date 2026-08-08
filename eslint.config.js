@@ -3,7 +3,15 @@ import tseslint from "typescript-eslint";
 import prettier from "eslint-config-prettier";
 
 export default tseslint.config(
-  { ignores: ["dist/**", "node_modules/**", "docs/*Swagger.js"] },
+  {
+    ignores: [
+      "dist/**",
+      "node_modules/**",
+      "docs/*Swagger.js",
+      // The mobile app has its own package.json, ESLint and TS config.
+      "mobile/**",
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {

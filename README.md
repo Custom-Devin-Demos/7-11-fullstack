@@ -2,6 +2,8 @@
 
 Backend REST API for IoT sensor data collection, built with **TypeScript**, **Node.js**, **Express 5**, **PostgreSQL** and **Swagger**. It collects and serves readings from environmental and biometric sensors: air quality, GPS position, pulse, sound level and temperature.
 
+The repository also contains an Expo / React Native mobile client in [`mobile/`](./mobile/README.md), which is a separate npm package with its own dependencies, lint and TypeScript configuration.
+
 ---
 
 ## 😎 Developers
@@ -84,7 +86,15 @@ Middleware order in `app.ts`: `express.json()` → `loggerMiddleware` (Morgan �
 ├── .prettierrc.json
 ├── tsconfig.json
 ├── app.ts                          # Express app factory
-└── server.ts                       # Entry point: config → app → schema → listen
+├── server.ts                       # Entry point: config → app → schema → listen
+│
+└── mobile/                         # Expo / React Native client (own package.json)
+    ├── App.tsx                     # Tab shell: Devices | Alerts
+    ├── src/api/                    # Typed API client seam
+    ├── src/alerts/                 # Live alert channel (push + REST fallback)
+    ├── src/auth/                   # Secure JWT storage and auth state
+    ├── src/screens/                # Sign in, devices, device detail, alerts
+    └── README.md
 ```
 
 ---
@@ -120,6 +130,20 @@ npm start       # run the compiled server
 
 Visit: [http://localhost:8000](http://localhost:8000)
 Swagger Docs: [http://localhost:8000/api-docs](http://localhost:8000/api-docs)
+
+---
+
+## 📱 Mobile App
+
+```bash
+cd mobile
+npm install
+npm start        # then pick a target, or use npm run android / npm run web
+```
+
+The app reads its API base URL from `EXPO_PUBLIC_API_BASE_URL` (default `http://localhost:8000`; use `http://10.0.2.2:8000` from an Android emulator). See [`mobile/README.md`](./mobile/README.md) for the full configuration, screens and scripts.
+
+The API's `build`, `typecheck`, `lint` and `format:check` exclude `mobile/`, so run the mobile checks from inside that directory.
 
 ---
 
