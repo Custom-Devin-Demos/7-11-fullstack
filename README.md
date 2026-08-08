@@ -20,17 +20,18 @@ Requests flow through clearly separated layers, so features can be added without
 route  →  controller  →  service  →  repository  →  PostgreSQL
 ```
 
-| Layer      | Directory       | Responsibility                                              |
-| ---------- | --------------- | ----------------------------------------------------------- |
-| Route      | `api/routes/`   | URL/verb wiring and middleware composition only             |
-| Controller | `controllers/`  | HTTP concerns: read request, map result/error to a response |
-| Service    | `services/`     | Business rules, validation of domain invariants             |
-| Repository | `repositories/` | All SQL; returns typed rows                                 |
-| Types      | `types/`        | DB row shapes, HTTP helpers, Express request augmentation   |
+| Layer      | Directory       | Responsibility                                                    |
+| ---------- | --------------- | ----------------------------------------------------------------- |
+| Route      | `api/routes/`   | URL/verb wiring and middleware composition only                   |
+| Schema     | `schemas/`      | Zod request schemas (shared source of truth for input validation) |
+| Controller | `controllers/`  | HTTP concerns: read request, map result/error to a response       |
+| Service    | `services/`     | Business rules, validation of domain invariants                   |
+| Repository | `repositories/` | All SQL; returns typed rows                                       |
+| Types      | `types/`        | DB row shapes, HTTP helpers, Express request augmentation         |
 
 `api/airQuality` is the fully migrated reference slice (`api/routes/airQualitySensor.ts` → `controllers/airQualityController.ts` → `services/airQualityService.ts` → `repositories/airQualityRepository.ts`). Remaining sensor routes still query `req.pool` directly and are migrated slice by slice.
 
-Middleware order in `app.ts`: `express.json()` → `loggerMiddleware` (Morgan → `access.log`) → pool injector (`req.pool`) → routers → `errorHandler` (→ `error.log`).
+Middleware order in `app.ts`: `express.json()` → `loggerMiddleware` (Morgan → `access.log`) → pool injector (`req.pool`) → routers → `errorHandler` (→ `error.log`). Per-route, `validate(...)` runs before the handler, so handlers only ever see validated input.
 
 ---
 
@@ -55,7 +56,18 @@ Middleware order in `app.ts`: `express.json()` → `loggerMiddleware` (Morgan �
 │   └── middleware/
 │       ├── errorHandler.ts         # Global error handler → error.log
 │       ├── logger.ts               # Morgan request logger → access.log
+│       ├── validate.ts             # Zod request validation middleware
 │       └── verifyJWT.ts            # JWT authentication middleware
+│
+├── schemas/                        # Zod schemas per resource
+│   ├── common.ts                   # device id, DECIMAL/INT column helpers
+│   ├── company.ts
+│   ├── device.ts
+│   ├── sensors.ts                  # airquality, temperature, sound, pulse, position
+│   └── users.ts
+│
+├── tests/
+│   └── validation.test.ts          # Vitest + supertest validation tests
 │
 ├── services/
 │   └── airQualityService.ts        # Business logic for the reference slice
@@ -82,7 +94,9 @@ Middleware order in `app.ts`: `express.json()` → `loggerMiddleware` (Morgan �
 ├── .env.example                    # Required environment variables
 ├── eslint.config.js                # ESLint (typed) + Prettier compatibility
 ├── .prettierrc.json
-├── tsconfig.json
+├── tsconfig.json                   # Type-check config (includes tests)
+├── tsconfig.build.json             # Build config (excludes tests)
+├── vitest.config.ts
 ├── app.ts                          # Express app factory
 └── server.ts                       # Entry point: config → app → schema → listen
 ```
@@ -145,6 +159,67 @@ Every sensor resource also exposes `/:id/latest-data` (most recent values for a 
 
 ---
 
+## ✅ Request Validation
+
+All input is validated with [Zod](https://zod.dev) before it reaches a handler. Schemas live in `schemas/` and are applied in the route files through the `validate` middleware:
+
+```ts
+router.post("/", validate({ body: createTemperatureBodySchema }), handler);
+router.get("/:id/trend", validate({ params: deviceIdParamSchema }), handler);
+```
+
+`validate({ body?, params?, query? })` parses each given part of the request and **replaces** it with the parsed value, so handlers get coerced, defaulted and unknown-key-stripped input. Request types are derived from the schemas with `z.infer`, so the schema is the single source of truth (e.g. `CreateTemperatureBody`).
+
+Schemas mirror the database columns, so values that Postgres would reject or silently truncate are rejected up front with a `400` instead of surfacing as a `500`:
+
+| Field                       | Column         | Rule                                                                      |
+| --------------------------- | -------------- | ------------------------------------------------------------------------- |
+| `device_id` / device `id`   | `VARCHAR(150)` | non-empty, trimmed, ≤ 150 characters                                      |
+| `temperature`               | `DECIMAL(5,2)` | \|value\| < 1000, at most 2 decimal places                                |
+| `smoke`, `propane`, `co2`   | `DECIMAL(9,2)` | \|value\| < 10000000, at most 2 decimal places, optional (default `null`) |
+| `latitude` / `longitude`    | `DECIMAL(9,6)` | at most 6 decimal places, −90…90 / −180…180                               |
+| `sound`, `pulse`            | `INT`          | integer, 0 … 2147483647                                                   |
+| `company_name`              | `TEXT`         | non-empty, ≤ 255 characters                                               |
+| `email`                     | `VARCHAR(100)` | valid email address, ≤ 100 characters                                     |
+| `password`                  | –              | 8 … 72 characters (bcrypt ignores past 72 bytes)                          |
+| `role`                      | `TEXT`         | `user` or `admin` (defaults to `user`)                                    |
+| `company_id`, `phonenumber` | `INTEGER`      | positive integer within `INT` range, optional                             |
+
+The measurement value of a single-value sensor (`temperature`, `sound`, `pulse`, `latitude`/`longitude`) is required; air quality values remain optional and default to `null`.
+
+### ❌ `400` error shape
+
+Every validation failure returns the same envelope:
+
+```json
+{
+  "error": "ValidationError",
+  "message": "Request validation failed",
+  "details": [
+    {
+      "source": "body",
+      "field": "temperature",
+      "message": "must have at most 2 decimal places",
+      "code": "custom"
+    }
+  ]
+}
+```
+
+`source` is `body`, `params` or `query`; `field` is the dotted path within that source; `code` is the Zod issue code. All failures across the validated parts of a request are reported at once.
+
+---
+
+## 🧪 Tests
+
+```bash
+npm test        # Vitest (run mode)
+```
+
+`tests/validation.test.ts` drives the app through supertest without touching Postgres (validation rejects before any query). Tests are type-checked by `npm run typecheck` and excluded from `npm run build` via `tsconfig.build.json`.
+
+---
+
 ## 📘 Example: Air Quality API
 
 ### ➕ POST `/api/airQuality`
@@ -175,17 +250,17 @@ Every sensor resource also exposes `/:id/latest-data` (most recent values for a 
 
 ## 🧰 Scripts
 
-| Command                | Description                            |
-| ---------------------- | -------------------------------------- |
-| `npm run dev`          | Start in watch mode (`tsx`)            |
-| `npm run build`        | Compile TypeScript into `dist/`        |
-| `npm start`            | Run the compiled server                |
-| `npm run typecheck`    | Type-check without emitting output     |
-| `npm run lint`         | ESLint (type-aware)                    |
-| `npm run lint:fix`     | ESLint with autofix                    |
-| `npm run format`       | Format with Prettier                   |
-| `npm run format:check` | Verify formatting                      |
-| `npm test`             | Placeholder until the test suite lands |
+| Command                | Description                        |
+| ---------------------- | ---------------------------------- |
+| `npm run dev`          | Start in watch mode (`tsx`)        |
+| `npm run build`        | Compile TypeScript into `dist/`    |
+| `npm start`            | Run the compiled server            |
+| `npm run typecheck`    | Type-check without emitting output |
+| `npm run lint`         | ESLint (type-aware)                |
+| `npm run lint:fix`     | ESLint with autofix                |
+| `npm run format`       | Format with Prettier               |
+| `npm run format:check` | Verify formatting                  |
+| `npm test`             | Run the Vitest suite               |
 
 ---
 

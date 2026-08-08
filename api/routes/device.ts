@@ -8,12 +8,14 @@ import type {
   TemperatureRow,
 } from "../../types/db.js";
 import type { DeviceIdParam } from "../../types/http.js";
+import { validate } from "../../controllers/middleware/validate.js";
+import { deviceIdParamSchema } from "../../schemas/common.js";
+import {
+  createDeviceBodySchema,
+  type CreateDeviceBody,
+} from "../../schemas/device.js";
 
 const router = express.Router();
-
-interface CreateDeviceBody {
-  id?: string;
-}
 
 interface DeviceLatest {
   device_id: string;
@@ -37,12 +39,15 @@ router.get("/", async (req, res, next) => {
   }
 });
 
-router.get<DeviceIdParam>("/:id/latest-data", async (req, res, next) => {
-  const { id } = req.params;
+router.get<DeviceIdParam>(
+  "/:id/latest-data",
+  validate({ params: deviceIdParamSchema }),
+  async (req, res, next) => {
+    const { id } = req.params;
 
-  try {
-    const result = await req.pool.query<DeviceLatest>(
-      `SELECT
+    try {
+      const result = await req.pool.query<DeviceLatest>(
+        `SELECT
          $1 AS device_id,
          (SELECT temperature FROM temperature WHERE device_id = $1 ORDER BY created_at DESC LIMIT 1) AS latest_temperature,
          (SELECT pulse FROM pulse WHERE device_id = $1 ORDER BY created_at DESC LIMIT 1) AS latest_pulse,
@@ -53,72 +58,78 @@ router.get<DeviceIdParam>("/:id/latest-data", async (req, res, next) => {
          (SELECT latitude FROM position WHERE device_id = $1 ORDER BY created_at DESC LIMIT 1) AS latest_latitude,
          (SELECT longitude FROM position WHERE device_id = $1 ORDER BY created_at DESC LIMIT 1) AS latest_longitude,
          (SELECT created_at FROM position WHERE device_id = $1 ORDER BY created_at DESC LIMIT 1) AS latest_timestamp`,
-      [id],
-    );
+        [id],
+      );
 
-    const latest = result.rows[0];
+      const latest = result.rows[0];
 
-    if (!latest) {
-      res.status(404).json({ message: `No data found for device '${id}'` });
-      return;
+      if (!latest) {
+        res.status(404).json({ message: `No data found for device '${id}'` });
+        return;
+      }
+
+      res.status(200).json(latest);
+    } catch (err) {
+      next(err);
     }
+  },
+);
 
-    res.status(200).json(latest);
-  } catch (err) {
-    next(err);
-  }
-});
+router.get<DeviceIdParam>(
+  "/:id/trend",
+  validate({ params: deviceIdParamSchema }),
+  async (req, res, next) => {
+    const { id } = req.params;
 
-router.get<DeviceIdParam>("/:id/trend", async (req, res, next) => {
-  const { id } = req.params;
+    try {
+      const [temperature, airquality, pulse, position, soundlevel] =
+        await Promise.all([
+          req.pool.query<TemperatureRow>(
+            `SELECT temperature, created_at FROM temperature
+           WHERE device_id = $1 ORDER BY created_at DESC LIMIT 50`,
+            [id],
+          ),
+          req.pool.query<AirQualityRow>(
+            `SELECT smoke, propane, co2, created_at FROM airquality
+           WHERE device_id = $1 ORDER BY created_at DESC LIMIT 50`,
+            [id],
+          ),
+          req.pool.query<PulseRow>(
+            `SELECT pulse, created_at FROM pulse
+           WHERE device_id = $1 ORDER BY created_at DESC LIMIT 50`,
+            [id],
+          ),
+          req.pool.query<PositionRow>(
+            `SELECT latitude, longitude, created_at FROM position
+           WHERE device_id = $1 ORDER BY created_at DESC LIMIT 50`,
+            [id],
+          ),
+          req.pool.query<SoundLevelRow>(
+            `SELECT sound, created_at FROM soundlevel
+           WHERE device_id = $1 ORDER BY created_at DESC LIMIT 50`,
+            [id],
+          ),
+        ]);
 
-  try {
-    const [temperature, airquality, pulse, position, soundlevel] =
-      await Promise.all([
-        req.pool.query<TemperatureRow>(
-          `SELECT temperature, created_at FROM temperature
-           WHERE device_id = $1 ORDER BY created_at DESC LIMIT 50`,
-          [id],
-        ),
-        req.pool.query<AirQualityRow>(
-          `SELECT smoke, propane, co2, created_at FROM airquality
-           WHERE device_id = $1 ORDER BY created_at DESC LIMIT 50`,
-          [id],
-        ),
-        req.pool.query<PulseRow>(
-          `SELECT pulse, created_at FROM pulse
-           WHERE device_id = $1 ORDER BY created_at DESC LIMIT 50`,
-          [id],
-        ),
-        req.pool.query<PositionRow>(
-          `SELECT latitude, longitude, created_at FROM position
-           WHERE device_id = $1 ORDER BY created_at DESC LIMIT 50`,
-          [id],
-        ),
-        req.pool.query<SoundLevelRow>(
-          `SELECT sound, created_at FROM soundlevel
-           WHERE device_id = $1 ORDER BY created_at DESC LIMIT 50`,
-          [id],
-        ),
-      ]);
-
-    res.status(200).json({
-      device_id: id,
-      trend: {
-        temperature: temperature.rows,
-        airquality: airquality.rows,
-        pulse: pulse.rows,
-        position: position.rows,
-        soundlevel: soundlevel.rows,
-      },
-    });
-  } catch (err) {
-    next(err);
-  }
-});
+      res.status(200).json({
+        device_id: id,
+        trend: {
+          temperature: temperature.rows,
+          airquality: airquality.rows,
+          pulse: pulse.rows,
+          position: position.rows,
+          soundlevel: soundlevel.rows,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 router.post<Record<string, string>, unknown, CreateDeviceBody>(
   "/",
+  validate({ body: createDeviceBodySchema }),
   async (req, res, next) => {
     const { id } = req.body;
     try {

@@ -4,26 +4,17 @@ import jwt from "jsonwebtoken";
 import verifyJWT from "../../controllers/middleware/verifyJWT.js";
 import { getConfig } from "../../config/env.js";
 import type { UserRow } from "../../types/db.js";
+import { validate } from "../../controllers/middleware/validate.js";
+import {
+  loginBodySchema,
+  registerBodySchema,
+  type LoginBody,
+  type RegisterBody,
+} from "../../schemas/users.js";
 
 const router = express.Router();
 
 const SALT_ROUNDS = 10;
-
-interface RegisterBody {
-  company_id?: number;
-  firstname?: string;
-  surname?: string;
-  password?: string;
-  email?: string;
-  phonenumber?: number;
-  device_id?: string;
-  role?: string;
-}
-
-interface LoginBody {
-  email?: string;
-  password?: string;
-}
 
 router.get("/", async (req, res, next) => {
   try {
@@ -36,6 +27,7 @@ router.get("/", async (req, res, next) => {
 
 router.post<Record<string, string>, unknown, RegisterBody>(
   "/register",
+  validate({ body: registerBodySchema }),
   async (req, res, next) => {
     const {
       company_id,
@@ -49,11 +41,6 @@ router.post<Record<string, string>, unknown, RegisterBody>(
     } = req.body;
 
     try {
-      if (!email || !password) {
-        res.status(400).json({ error: "email and password are required." });
-        return;
-      }
-
       const password_hash = await bcrypt.hash(password, SALT_ROUNDS);
 
       await req.pool.query<UserRow>(
@@ -67,7 +54,7 @@ router.post<Record<string, string>, unknown, RegisterBody>(
           email,
           phonenumber,
           device_id,
-          role ?? "user",
+          role,
         ],
       );
 
@@ -80,15 +67,11 @@ router.post<Record<string, string>, unknown, RegisterBody>(
 
 router.post<Record<string, string>, unknown, LoginBody>(
   "/login",
+  validate({ body: loginBodySchema }),
   async (req, res, next) => {
     const { email, password } = req.body;
 
     try {
-      if (!email || !password) {
-        res.status(400).json({ error: "email and password are required." });
-        return;
-      }
-
       const result = await req.pool.query<UserRow>(
         "SELECT * FROM users WHERE email = $1",
         [email],
