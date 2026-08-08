@@ -1,35 +1,34 @@
 import express from "express";
-import loggerMiddleware from "./controllers/middleware/logger.js"
+import type { Express } from "express";
 import errorHandler from "./controllers/middleware/errorHandler.js";
-import pool from "./models/db.js";
-import jwt from "jsonwebtoken";
+import loggerMiddleware from "./controllers/middleware/logger.js";
+import { getPool } from "./models/db.js";
 
-//!Routes
 import airQualityRoute from "./api/routes/airQualitySensor.js";
+import companyRoute from "./api/routes/company.js";
+import deviceRoute from "./api/routes/device.js";
 import gpsRoute from "./api/routes/gpsSensor.js";
 import pulseRoute from "./api/routes/pulseSensor.js";
 import soundRoute from "./api/routes/soundSensor.js";
 import tempRoute from "./api/routes/tempSensor.js";
-import testErrorRoute from "./api/routes/testErrorRoute.js"
-import deviceRoute from "./api/routes/device.js";
-import companyRoute from "./api/routes/company.js"
+import testErrorRoute from "./api/routes/testErrorRoute.js";
 import usersRoute from "./api/routes/users.js";
 
+export function createApp(): Express {
+  const app = express();
 
-//! Code
-const app = express();
-app.use(express.json());
-app.use(loggerMiddleware);
-app.use((req, res, next) => {
-  req.pool = pool;
-  next();
-});
+  app.use(express.json());
+  app.use(loggerMiddleware);
+  app.use((req, _res, next) => {
+    req.pool = getPool();
+    next();
+  });
 
-  app.get("/", (req, res) => {
+  app.get("/", (_req, res) => {
     res.status(200).send("Hello, World!");
   });
 
-  app.use("/error", testErrorRoute)
+  app.use("/error", testErrorRoute);
   app.use("/api/airQuality", airQualityRoute);
   app.use("/api/gps", gpsRoute);
   app.use("/api/pulse", pulseRoute);
@@ -41,4 +40,7 @@ app.use((req, res, next) => {
 
   app.use(errorHandler);
 
-export default app;
+  return app;
+}
+
+export default createApp;
