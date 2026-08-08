@@ -25,6 +25,11 @@ const errorHandler = (
     }) + "\n",
   );
 
+  if (status >= 400 && status < 500) {
+    res.status(status).json({ error: err.message });
+    return;
+  }
+
   res.status(status).json({
     message: "an internal server error",
     details: "please try again later",
