@@ -1,10 +1,9 @@
 # 🌍 7-11 Fullstack Sensor API
 
-This project is a backend REST API for sensor data collection, built using **Node.js**, **Express**, and **Swagger**. It serves as a foundational platform for working with various environmental sensors like air quality, GPS, pulse, sound, and temperature.
+Backend REST API for IoT sensor data collection, built with **TypeScript**, **Node.js**, **Express 5**, **PostgreSQL** and **Swagger**. It collects and serves readings from environmental and biometric sensors: air quality, GPS position, pulse, sound level and temperature.
 
 ---
 
-=======
 ## 😎 Developers
 
 - Sebastian Ritschewald
@@ -13,55 +12,79 @@ This project is a backend REST API for sensor data collection, built using **Nod
 
 ---
 
+## 🏗️ Architecture
+
+Requests flow through clearly separated layers, so features can be added without touching unrelated code:
+
+```
+route  →  controller  →  service  →  repository  →  PostgreSQL
+```
+
+| Layer      | Directory       | Responsibility                                              |
+| ---------- | --------------- | ----------------------------------------------------------- |
+| Route      | `api/routes/`   | URL/verb wiring and middleware composition only             |
+| Controller | `controllers/`  | HTTP concerns: read request, map result/error to a response |
+| Service    | `services/`     | Business rules, validation of domain invariants             |
+| Repository | `repositories/` | All SQL; returns typed rows                                 |
+| Types      | `types/`        | DB row shapes, HTTP helpers, Express request augmentation   |
+
+`api/airQuality` is the fully migrated reference slice (`api/routes/airQualitySensor.ts` → `controllers/airQualityController.ts` → `services/airQualityService.ts` → `repositories/airQualityRepository.ts`). Remaining sensor routes still query `req.pool` directly and are migrated slice by slice.
+
+Middleware order in `app.ts`: `express.json()` → `loggerMiddleware` (Morgan → `access.log`) → pool injector (`req.pool`) → routers → `errorHandler` (→ `error.log`).
+
+---
+
 ## 📁 Project Structure
 
 ```
 7-11-fullstack/
 ├── api/
-│   └── routes/
-│       ├── airQualitySensor.js     # Routes for air quality sensors
-│       ├── company.js              # Company-related routes
-│       ├── device.js               # Device routes (GET/POST/device data)
-│       ├── gpsSensor.js            # GPS sensor data routes
-│       ├── pulseSensor.js          # Pulse sensor data routes
-│       ├── soundSensor.js          # Sound sensor data routes
-│       ├── tempSensor.js           # Temperature sensor routes
-│       ├── testErrorRoute.js       # Test route for triggering errors
-│       └── users.js                # User auth and registration routes
+│   └── routes/                     # HTTP routing only
+│       ├── airQualitySensor.ts
+│       ├── company.ts
+│       ├── device.ts
+│       ├── gpsSensor.ts
+│       ├── pulseSensor.ts
+│       ├── soundSensor.ts
+│       ├── tempSensor.ts
+│       ├── testErrorRoute.ts       # Route that throws, to exercise errorHandler
+│       └── users.ts
 │
 ├── controllers/
+│   ├── airQualityController.ts     # Reference controller
 │   └── middleware/
-│       ├── deviceAccessMiddleware.js # Auth logic for device-level access
-│       ├── errorHandler.js           # Global error handler
-│       ├── helper.js                 # Utility/helper functions
-│       ├── logger.js                 # Custom request logger middleware
-│       └── verifyJWT.js              # JWT authentication middleware
+│       ├── errorHandler.ts         # Global error handler → error.log
+│       ├── logger.ts               # Morgan request logger → access.log
+│       └── verifyJWT.ts            # JWT authentication middleware
 │
-├── docs/
-│   ├── airQualitySwagger.js       # Swagger docs for air quality
-│   ├── deviceSwagger.js           # Swagger docs for devices
-│   ├── gpsSwagger.js              # Swagger docs for GPS
-│   ├── pulseSwagger.js            # Swagger docs for pulse
-│   ├── soundSwagger.js            # Swagger docs for sound
-│   ├── tempSwagger.js             # Swagger docs for temperature
-│   ├── userSwagger.js             # Swagger docs for user routes
-│   └── swagger.js                 # Swagger base setup file
+├── services/
+│   └── airQualityService.ts        # Business logic for the reference slice
+│
+├── repositories/
+│   └── airQualityRepository.ts     # SQL for the reference slice
 │
 ├── models/
-│   ├── db.js                      # DB connection or logic
-│   └── setupDB.js                 # DB setup/initialization script
+│   ├── db.ts                       # Lazily created shared pg Pool
+│   └── setupDB.ts                  # Idempotent schema bootstrap
 │
-├── node_modules/                  # Installed dependencies
-├── .env                           # Environment variables
-├── .gitignore                     # Files/folders to ignore in Git
-├── access.log                     # Request log (generated)
-├── app.js                         # Main Express app setup
-├── error.log                      # Error log (generated)
-├── package.json                   # Project metadata and dependencies
-├── package-lock.json              # Exact dependency versions
-├── README.md                      # Project documentation
-└── server.js                      # Server entry point and Swagger loader
-
+├── config/
+│   └── env.ts                      # dotenv load + required env validation
+│
+├── types/
+│   ├── db.ts                       # Row types for all 8 tables
+│   ├── express.d.ts                # req.pool / req.user augmentation
+│   └── http.ts                     # HttpError and shared request/response types
+│
+├── docs/
+│   ├── swagger.ts                  # Swagger UI setup, served at /api-docs
+│   └── *Swagger.js                 # JSDoc OpenAPI annotations per resource
+│
+├── .env.example                    # Required environment variables
+├── eslint.config.js                # ESLint (typed) + Prettier compatibility
+├── .prettierrc.json
+├── tsconfig.json
+├── app.ts                          # Express app factory
+└── server.ts                       # Entry point: config → app → schema → listen
 ```
 
 ---
@@ -70,55 +93,55 @@ This project is a backend REST API for sensor data collection, built using **Nod
 
 ### ✅ Prerequisites
 
-=======
-- [Node.js](https://nodejs.org/) (v18+ recommended)
-- npm (comes with Node.js)
+- [Node.js](https://nodejs.org/) v20+
+- npm
+- A reachable PostgreSQL database
 
 ### 💾 Installation
 
 ```bash
 git clone https://github.com/7-eleven-development/7-11-fullstack.git
 cd 7-11-fullstack
-add .env file with JWT_SECRET
 npm install
+cp .env.example .env   # then fill in CONNECTION_STRING and JWT_SECRET
 ```
+
+Both `CONNECTION_STRING` and `JWT_SECRET` are **required** — the server fails fast at startup if either is missing.
 
 ---
 
 ## ▶️ Running the Server
 
 ```bash
-node server.js
+npm run dev     # watch mode via tsx
+npm run build   # compile TypeScript to dist/
+npm start       # run the compiled server
 ```
 
-Visit: [http://localhost:8000](http://localhost:8000)  
+Visit: [http://localhost:8000](http://localhost:8000)
 Swagger Docs: [http://localhost:8000/api-docs](http://localhost:8000/api-docs)
 
 ---
 
 ## 📡 Available Endpoints
 
-| Sensor      | Endpoint          | Methods       |
-| ----------- | ----------------- | ------------- |
-| Air Quality | `/api/airQuality` | `GET`, `POST` |
-| GPS         | `/api/gps`        | _Pending_     |
-| Pulse       | `/api/pulse`      | _Pending_     |
-| Sound       | `/api/sound`      | _Pending_     |
-| Temperature | `/api/temp`       | _Pending_     |
-=======
-| Sensor          | Endpoint              | Methods |
-|-----------------|------------------------|---------|
-| Company         | `/api/company`         | `GET`, `POST` |
-| User            | `/api/users/register ` | `POST`    |
-| User            | `/api/users/login `    | `POST`    |
-| Device          | `/api/device/:id/latest-data OR /:id/trend`| `GET`  |
-| Air Quality     | `/api/airQuality`      | `GET`, `POST` |
-| GPS             | `/api/gps`             | _Pending_ |
-| Pulse           | `/api/pulse`           | _Pending_ |
-| Sound           | `/api/sound`           | _Pending_ |
-| Temperature     | `/api/temp`            | _Pending_ |
+| Resource    | Endpoint                      | Methods       |
+| ----------- | ----------------------------- | ------------- |
+| Company     | `/api/company`                | `GET`, `POST` |
+| Users       | `/api/users`                  | `GET`         |
+| Users       | `/api/users/register`         | `POST`        |
+| Users       | `/api/users/login`            | `POST`        |
+| Users       | `/api/users/protected`        | `GET` (JWT)   |
+| Device      | `/api/device`                 | `GET`, `POST` |
+| Device      | `/api/device/:id/latest-data` | `GET`         |
+| Device      | `/api/device/:id/trend`       | `GET`         |
+| Air Quality | `/api/airQuality`             | `GET`, `POST` |
+| GPS         | `/api/gps`                    | `GET`, `POST` |
+| Pulse       | `/api/pulse`                  | `GET`, `POST` |
+| Sound       | `/api/sound`                  | `GET`, `POST` |
+| Temperature | `/api/temp`                   | `GET`, `POST` |
 
-Each endpoint supports `GET` for retrieving sensor values and `POST` for submitting new ones (air quality route implemented as example).
+Every sensor resource also exposes `/:id/latest-data` (most recent values for a device) and `/:id/trend` (last 50 readings).
 
 ---
 
@@ -128,58 +151,55 @@ Each endpoint supports `GET` for retrieving sensor values and `POST` for submitt
 
 ```json
 {
+  "device_id": "device-1",
   "smoke": 5.2,
   "propane": 3.1,
   "co2": 2.7
 }
 ```
 
-**Response:**
+**Response** (`201`):
 
 ```json
 {
-  "message": "values recieved",
-  "data": {
-    "id": "2025-04-25T12:34:56.789Z",
-    "smoke": 5.2,
-    "propane": 3.1,
-    "co2": 2.7
-  }
+  "id": 1,
+  "device_id": "device-1",
+  "smoke": "5.20",
+  "propane": "3.10",
+  "co2": "2.70",
+  "created_at": "2025-04-25T12:34:56.789Z"
 }
 ```
 
 ---
 
-## 📄 API Documentation
+## 🧰 Scripts
 
-Swagger UI is available at:
-
-```
-http://localhost:8000/api-docs
-```
-
-It includes visual exploration and interaction with the available API routes.
+| Command                | Description                            |
+| ---------------------- | -------------------------------------- |
+| `npm run dev`          | Start in watch mode (`tsx`)            |
+| `npm run build`        | Compile TypeScript into `dist/`        |
+| `npm start`            | Run the compiled server                |
+| `npm run typecheck`    | Type-check without emitting output     |
+| `npm run lint`         | ESLint (type-aware)                    |
+| `npm run lint:fix`     | ESLint with autofix                    |
+| `npm run format`       | Format with Prettier                   |
+| `npm run format:check` | Verify formatting                      |
+| `npm test`             | Placeholder until the test suite lands |
 
 ---
 
-## 🧰 Scripts
+## 🗄️ Database
 
-
-| Command     | Description          |
-| ----------- | -------------------- |
-| `npm start` | Start the API server |
-=======
-| Command      | Description           |
-|--------------|-----------------------|
-| `npm start`  | Start the API server  |
-
+`models/setupDB.ts` creates the schema on startup (`company`, `device`, `users`, `airquality`, `temperature`, `soundlevel`, `position`, `pulse`) using `CREATE TABLE IF NOT EXISTS`. This will be replaced by real migrations.
 
 ---
 
 ## 🛠️ Tech Stack
 
-- Node.js
-- Express
-- Swagger (OpenAPI)
-- ES Modules
-- JSON-based mock data
+- TypeScript
+- Node.js + Express 5 (ESM)
+- PostgreSQL via `pg`
+- JWT (`jsonwebtoken`) + bcrypt
+- Swagger / OpenAPI
+- ESLint + Prettier
