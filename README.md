@@ -79,10 +79,18 @@ Middleware order in `app.ts`: `express.json()` → `loggerMiddleware` (Morgan �
 │   ├── swagger.ts                  # Swagger UI setup, served at /api-docs
 │   └── *Swagger.js                 # JSDoc OpenAPI annotations per resource
 │
+├── tests/
+│   ├── setup/                      # Vitest global setup + per-worker env
+│   ├── helpers/                    # App/DB harness, fakes and HTTP mocks
+│   ├── integration/                # supertest tests through createApp()
+│   └── unit/                       # Service, repository and middleware tests
+│
 ├── .env.example                    # Required environment variables
 ├── eslint.config.js                # ESLint (typed) + Prettier compatibility
 ├── .prettierrc.json
 ├── tsconfig.json
+├── tsconfig.test.json              # Type-checking for tests and vitest.config.ts
+├── vitest.config.ts
 ├── app.ts                          # Express app factory
 └── server.ts                       # Entry point: config → app → schema → listen
 ```
@@ -175,17 +183,47 @@ Every sensor resource also exposes `/:id/latest-data` (most recent values for a 
 
 ## 🧰 Scripts
 
-| Command                | Description                            |
-| ---------------------- | -------------------------------------- |
-| `npm run dev`          | Start in watch mode (`tsx`)            |
-| `npm run build`        | Compile TypeScript into `dist/`        |
-| `npm start`            | Run the compiled server                |
-| `npm run typecheck`    | Type-check without emitting output     |
-| `npm run lint`         | ESLint (type-aware)                    |
-| `npm run lint:fix`     | ESLint with autofix                    |
-| `npm run format`       | Format with Prettier                   |
-| `npm run format:check` | Verify formatting                      |
-| `npm test`             | Placeholder until the test suite lands |
+| Command                 | Description                        |
+| ----------------------- | ---------------------------------- |
+| `npm run dev`           | Start in watch mode (`tsx`)        |
+| `npm run build`         | Compile TypeScript into `dist/`    |
+| `npm start`             | Run the compiled server            |
+| `npm run typecheck`     | Type-check without emitting output |
+| `npm run lint`          | ESLint (type-aware)                |
+| `npm run lint:fix`      | ESLint with autofix                |
+| `npm run format`        | Format with Prettier               |
+| `npm run format:check`  | Verify formatting                  |
+| `npm test`              | Run the test suite once (Vitest)   |
+| `npm run test:watch`    | Run the test suite in watch mode   |
+| `npm run test:coverage` | Run the test suite with coverage   |
+
+---
+
+## 🧪 Testing
+
+Tests run with [Vitest](https://vitest.dev/) and drive the real Express app through [supertest](https://github.com/ladjs/supertest) — `createApp()` is used directly, so no server has to listen.
+
+```bash
+npm test               # run everything once
+npm run test:watch     # re-run on change
+npm run test:coverage  # text + lcov coverage report in coverage/
+```
+
+The suite needs a reachable PostgreSQL and nothing more than the variables the app already requires:
+
+| Variable                 | Purpose                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------ |
+| `CONNECTION_STRING`      | Required. The suite derives its own database from it by appending `_test`.                 |
+| `JWT_SECRET`             | Signing secret. Defaults to `test-jwt-secret` when unset, so tests work out of the box.    |
+| `TEST_CONNECTION_STRING` | Optional. Point the suite at an explicit test database instead of the derived `<db>_test`. |
+
+**Your development database is never touched.** With `CONNECTION_STRING=…/seveneleven`, the suite connects to `…/seveneleven_test`, creating that database on first run (the role therefore needs `CREATEDB`, or you can pre-create the database and pass `TEST_CONNECTION_STRING`). The schema is created from the migrations when migration tooling is present, otherwise from `models/setupDB.ts`, and every table is truncated before each test so runs never depend on leftover data.
+
+Layout:
+
+- `tests/integration/` — HTTP-level tests per resource: happy paths, the `404` behaviour of `/:id/latest-data` and `/:id/trend`, the trend cap of 50 readings, the register → login → `/api/users/protected` flow with a real signed token, and the global error handler through `/error`.
+- `tests/unit/` — `airQualityService` / `airQualityRepository` (including the `HttpError` 404s), `verifyJWT` (missing, malformed, foreign-secret and expired tokens), `errorHandler` status mapping and `config/env.ts` validation.
+- `tests/helpers/` — `useTestApp()` (build app, truncate before each test, close the pool afterwards), seeding helpers, a `Pool` fake and Express request/response doubles.
 
 ---
 
@@ -203,3 +241,4 @@ Every sensor resource also exposes `/:id/latest-data` (most recent values for a 
 - JWT (`jsonwebtoken`) + bcrypt
 - Swagger / OpenAPI
 - ESLint + Prettier
+- Vitest + supertest
