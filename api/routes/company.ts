@@ -1,11 +1,12 @@
 import express from "express";
 import type { CompanyRow } from "../../types/db.js";
+import { validate } from "../../controllers/middleware/validate.js";
+import {
+  createCompanyBodySchema,
+  type CreateCompanyBody,
+} from "../../schemas/company.js";
 
 const router = express.Router();
-
-interface CreateCompanyBody {
-  company_name?: string;
-}
 
 router.get("/", async (req, res, next) => {
   try {
@@ -18,6 +19,7 @@ router.get("/", async (req, res, next) => {
 
 router.post<Record<string, string>, unknown, CreateCompanyBody>(
   "/",
+  validate({ body: createCompanyBodySchema }),
   async (req, res, next) => {
     const { company_name } = req.body;
     try {

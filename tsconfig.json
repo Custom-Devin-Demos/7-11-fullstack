@@ -24,6 +24,9 @@
     "services/**/*.ts",
     "repositories/**/*.ts",
     "models/**/*.ts",
+    "schemas/**/*.ts",
+    "tests/**/*.ts",
+    "vitest.config.ts",
     "config/**/*.ts",
     "types/**/*.ts",
     "docs/swagger.ts"

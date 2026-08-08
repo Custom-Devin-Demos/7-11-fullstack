@@ -2,13 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 import { AirQualityService } from "../services/airQualityService.js";
 import { HttpError } from "../types/http.js";
 import type { DeviceIdParam } from "../types/http.js";
-
-interface CreateAirQualityBody {
-  device_id?: string;
-  smoke?: number;
-  propane?: number;
-  co2?: number;
-}
+import type { CreateAirQualityBody } from "../schemas/sensors.js";
 
 function handle(err: unknown, res: Response, next: NextFunction): void {
   if (err instanceof HttpError) {
@@ -66,14 +60,11 @@ export async function createAirQuality(
 ): Promise<void> {
   const { device_id, smoke, propane, co2 } = req.body;
   try {
-    if (!device_id) {
-      throw new HttpError(400, "device_id is required");
-    }
     const reading = await new AirQualityService(req.pool).createReading({
       device_id,
-      smoke: smoke ?? null,
-      propane: propane ?? null,
-      co2: co2 ?? null,
+      smoke,
+      propane,
+      co2,
     });
     res.status(201).json(reading);
   } catch (err) {
