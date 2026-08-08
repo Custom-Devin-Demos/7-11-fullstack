@@ -1,4 +1,5 @@
 import express from "express";
+import { SensorIngestService } from "../../services/sensorIngestService.js";
 import type { PositionRow } from "../../types/db.js";
 import type { DeviceIdParam } from "../../types/http.js";
 
@@ -83,12 +84,16 @@ router.post<Record<string, string>, unknown, CreatePositionBody>(
   async (req, res, next) => {
     const { device_id, latitude, longitude } = req.body;
     try {
-      const result = await req.pool.query<PositionRow>(
-        `INSERT INTO position (device_id, latitude, longitude)
-         VALUES ($1, $2, $3) RETURNING *`,
-        [device_id, latitude, longitude],
-      );
-      res.status(201).json(result.rows[0]);
+      if (!device_id) {
+        res.status(400).json({ message: "device_id is required" });
+        return;
+      }
+      const reading = await new SensorIngestService(req.pool).createPosition({
+        device_id,
+        latitude: latitude ?? null,
+        longitude: longitude ?? null,
+      });
+      res.status(201).json(reading);
     } catch (err) {
       next(err);
     }

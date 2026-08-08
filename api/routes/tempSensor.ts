@@ -1,4 +1,5 @@
 import express from "express";
+import { SensorIngestService } from "../../services/sensorIngestService.js";
 import type { TemperatureRow } from "../../types/db.js";
 import type { DeviceIdParam } from "../../types/http.js";
 
@@ -82,12 +83,17 @@ router.post<Record<string, string>, unknown, CreateTemperatureBody>(
   async (req, res, next) => {
     const { device_id, temperature } = req.body;
     try {
-      const result = await req.pool.query<TemperatureRow>(
-        `INSERT INTO temperature (device_id, temperature)
-         VALUES ($1, $2) RETURNING *`,
-        [device_id, temperature],
-      );
-      res.status(201).json(result.rows[0]);
+      if (!device_id) {
+        res.status(400).json({ message: "device_id is required" });
+        return;
+      }
+      const reading = await new SensorIngestService(
+        req.pool,
+      ).createTemperature({
+        device_id,
+        temperature: temperature ?? null,
+      });
+      res.status(201).json(reading);
     } catch (err) {
       next(err);
     }

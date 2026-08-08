@@ -59,6 +59,24 @@ const createTablesQuery = `
     "pulse" INT,
     "created_at" TIMESTAMP DEFAULT now()
   );
+
+  CREATE TABLE IF NOT EXISTS "alert" (
+    "id" SERIAL PRIMARY KEY,
+    "device_id" VARCHAR(150) REFERENCES "device" ("id"),
+    "sensor" VARCHAR(50) NOT NULL,
+    "rule" VARCHAR(100) NOT NULL,
+    "metric" VARCHAR(100) NOT NULL,
+    "severity" VARCHAR(20) NOT NULL,
+    "value" DECIMAL(12,4) NOT NULL,
+    "threshold" DECIMAL(12,4) NOT NULL,
+    "comparison" VARCHAR(10) NOT NULL,
+    "unit" VARCHAR(20),
+    "message" TEXT NOT NULL,
+    "created_at" TIMESTAMP DEFAULT now()
+  );
+
+  CREATE INDEX IF NOT EXISTS "alert_device_created_at_idx"
+    ON "alert" ("device_id", "created_at" DESC);
 `;
 
 export async function setupTables(): Promise<void> {

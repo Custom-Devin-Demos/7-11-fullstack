@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": [
+    "tests/**/*.ts",
+    "server.ts",
+    "app.ts",
+    "api/**/*.ts",
+    "controllers/**/*.ts",
+    "services/**/*.ts",
+    "repositories/**/*.ts",
+    "models/**/*.ts",
+    "config/**/*.ts",
+    "types/**/*.ts"
+  ]
+}

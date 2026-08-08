@@ -21,6 +21,17 @@ export default tseslint.config(
     },
   },
   {
+    // Tests are type-checked by tsconfig.test.json, not by the build project.
+    files: ["tests/**/*.ts"],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        project: ["./tsconfig.test.json"],
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+  },
+  {
     files: ["eslint.config.js"],
     ...tseslint.configs.disableTypeChecked,
   },
