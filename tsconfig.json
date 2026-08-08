@@ -26,7 +26,9 @@
     "models/**/*.ts",
     "config/**/*.ts",
     "types/**/*.ts",
-    "docs/swagger.ts"
+    "docs/swagger.ts",
+    "tests/**/*.ts",
+    "vitest.config.ts"
   ],
   "exclude": ["node_modules", "dist"]
 }
