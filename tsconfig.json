@@ -26,6 +26,7 @@
     "models/**/*.ts",
     "config/**/*.ts",
     "types/**/*.ts",
+    "migrations/**/*.ts",
     "docs/swagger.ts"
   ],
   "exclude": ["node_modules", "dist"]

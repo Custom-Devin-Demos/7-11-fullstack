@@ -26,6 +26,7 @@ route  →  controller  →  service  →  repository  →  PostgreSQL
 | Controller | `controllers/`  | HTTP concerns: read request, map result/error to a response |
 | Service    | `services/`     | Business rules, validation of domain invariants             |
 | Repository | `repositories/` | All SQL; returns typed rows                                 |
+| Migration  | `migrations/`   | Schema definition and evolution (`node-pg-migrate`)         |
 | Types      | `types/`        | DB row shapes, HTTP helpers, Express request augmentation   |
 
 `api/airQuality` is the fully migrated reference slice (`api/routes/airQualitySensor.ts` → `controllers/airQualityController.ts` → `services/airQualityService.ts` → `repositories/airQualityRepository.ts`). Remaining sensor routes still query `req.pool` directly and are migrated slice by slice.
@@ -60,12 +61,21 @@ Middleware order in `app.ts`: `express.json()` → `loggerMiddleware` (Morgan �
 ├── services/
 │   └── airQualityService.ts        # Business logic for the reference slice
 │
-├── repositories/
-│   └── airQualityRepository.ts     # SQL for the reference slice
+├── repositories/                   # Typed repository per table (all SQL lives here)
+│   ├── airQualityRepository.ts     # SQL for the reference slice
+│   ├── companyRepository.ts
+│   ├── deviceRepository.ts
+│   ├── positionRepository.ts
+│   ├── pulseRepository.ts
+│   ├── soundLevelRepository.ts
+│   ├── temperatureRepository.ts
+│   └── userRepository.ts
+│
+├── migrations/                     # node-pg-migrate migrations (own the schema)
 │
 ├── models/
 │   ├── db.ts                       # Lazily created shared pg Pool
-│   └── setupDB.ts                  # Idempotent schema bootstrap
+│   └── schema.ts                   # Startup check that migrations have been run
 │
 ├── config/
 │   └── env.ts                      # dotenv load + required env validation
@@ -107,6 +117,14 @@ cp .env.example .env   # then fill in CONNECTION_STRING and JWT_SECRET
 ```
 
 Both `CONNECTION_STRING` and `JWT_SECRET` are **required** — the server fails fast at startup if either is missing.
+
+### 🧱 Run the migrations first
+
+The application never creates or alters tables. **Migrations must run before the server starts**, otherwise startup fails with a message listing the missing tables.
+
+```bash
+npm run migrate:up
+```
 
 ---
 
@@ -175,23 +193,42 @@ Every sensor resource also exposes `/:id/latest-data` (most recent values for a 
 
 ## 🧰 Scripts
 
-| Command                | Description                            |
-| ---------------------- | -------------------------------------- |
-| `npm run dev`          | Start in watch mode (`tsx`)            |
-| `npm run build`        | Compile TypeScript into `dist/`        |
-| `npm start`            | Run the compiled server                |
-| `npm run typecheck`    | Type-check without emitting output     |
-| `npm run lint`         | ESLint (type-aware)                    |
-| `npm run lint:fix`     | ESLint with autofix                    |
-| `npm run format`       | Format with Prettier                   |
-| `npm run format:check` | Verify formatting                      |
-| `npm test`             | Placeholder until the test suite lands |
+| Command                         | Description                            |
+| ------------------------------- | -------------------------------------- |
+| `npm run dev`                   | Start in watch mode (`tsx`)            |
+| `npm run build`                 | Compile TypeScript into `dist/`        |
+| `npm start`                     | Run the compiled server                |
+| `npm run migrate:up`            | Apply all pending migrations           |
+| `npm run migrate:down`          | Roll back the most recent migration    |
+| `npm run migrate:create <name>` | Scaffold a new TypeScript migration    |
+| `npm run typecheck`             | Type-check without emitting output     |
+| `npm run lint`                  | ESLint (type-aware)                    |
+| `npm run lint:fix`              | ESLint with autofix                    |
+| `npm run format`                | Format with Prettier                   |
+| `npm run format:check`          | Verify formatting                      |
+| `npm test`                      | Placeholder until the test suite lands |
 
 ---
 
 ## 🗄️ Database
 
-`models/setupDB.ts` creates the schema on startup (`company`, `device`, `users`, `airquality`, `temperature`, `soundlevel`, `position`, `pulse`) using `CREATE TABLE IF NOT EXISTS`. This will be replaced by real migrations.
+The schema (`company`, `device`, `users`, `airquality`, `temperature`, `soundlevel`, `position`, `pulse`) is owned by [`node-pg-migrate`](https://salsita.github.io/node-pg-migrate/) migrations in `migrations/`. Migrations are TypeScript files (loaded directly, no build step) and applied migrations are tracked in the `pgmigrations` table.
+
+```bash
+npm run migrate:up                      # apply pending migrations
+npm run migrate:down                    # roll back the last migration
+npm run migrate:create add-something    # scaffold migrations/<timestamp>_add-something.ts
+```
+
+All migration commands read the database URL from `CONNECTION_STRING`, so CI and other automation only need that variable set:
+
+```bash
+CONNECTION_STRING=postgres://user:pass@localhost:5432/testdb npm run migrate:up
+```
+
+Startup no longer touches the schema: `server.ts` calls `assertSchemaReady()` (`models/schema.ts`), which fails with a clear error naming the missing tables if migrations have not been applied.
+
+All SQL lives in `repositories/` — one typed repository class per table, each taking a `Pool` in its constructor and returning the row types from `types/db.ts`.
 
 ---
 
