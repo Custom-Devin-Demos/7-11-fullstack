@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import type { ParamsDictionary } from "express-serve-static-core";
 import type { Pool } from "pg";
 
 export interface MockResponse {
@@ -39,7 +40,11 @@ export interface MockRequestInit {
   pool?: Pool;
 }
 
-export function mockRequest(init: MockRequestInit = {}): Request {
+export function mockRequest<
+  P = ParamsDictionary,
+  ResBody = unknown,
+  ReqBody = unknown,
+>(init: MockRequestInit = {}): Request<P, ResBody, ReqBody> {
   return {
     method: init.method ?? "GET",
     originalUrl: init.originalUrl ?? "/",
@@ -47,5 +52,5 @@ export function mockRequest(init: MockRequestInit = {}): Request {
     params: init.params ?? {},
     body: init.body ?? {},
     pool: init.pool,
-  } as unknown as Request;
+  } as unknown as Request<P, ResBody, ReqBody>;
 }

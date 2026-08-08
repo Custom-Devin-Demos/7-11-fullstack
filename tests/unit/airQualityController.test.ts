@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Request } from "express";
 import {
   createAirQuality,
   getLatestAirQuality,
@@ -11,18 +10,21 @@ import { mockRequest, mockResponse } from "../helpers/httpMocks.js";
 
 const createdAt = new Date("2026-01-01T00:00:00.000Z");
 
+interface CreateBody {
+  device_id?: string;
+  smoke?: number;
+  propane?: number;
+  co2?: number;
+}
+
 describe("airQualityController", () => {
   it("maps an HttpError to its status without reaching the error handler", async () => {
     const { pool } = fakePool(() => []);
-    const req = mockRequest({ params: { id: "d1" }, pool });
+    const req = mockRequest<DeviceIdParam>({ params: { id: "d1" }, pool });
     const captured = mockResponse();
     const next = vi.fn();
 
-    await getLatestAirQuality(
-      req as Request<DeviceIdParam>,
-      captured.res,
-      next,
-    );
+    await getLatestAirQuality(req, captured.res, next);
 
     expect(captured.statusCode).toBe(404);
     expect(captured.body).toEqual({ message: "No data found for device 'd1'" });
@@ -56,7 +58,11 @@ describe("airQualityController", () => {
     const next = vi.fn();
 
     await createAirQuality(
-      mockRequest({ method: "POST", body: { device_id: "d1" }, pool }),
+      mockRequest<Record<string, string>, unknown, CreateBody>({
+        method: "POST",
+        body: { device_id: "d1" },
+        pool,
+      }),
       captured.res,
       next,
     );
@@ -72,7 +78,11 @@ describe("airQualityController", () => {
     const next = vi.fn();
 
     await createAirQuality(
-      mockRequest({ method: "POST", body: {}, pool }),
+      mockRequest<Record<string, string>, unknown, CreateBody>({
+        method: "POST",
+        body: {},
+        pool,
+      }),
       captured.res,
       next,
     );
