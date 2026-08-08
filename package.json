@@ -13,7 +13,11 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "echo \"No test suite yet\" && exit 0"
+    "test": "echo \"No test suite yet\" && exit 0",
+    "openapi:generate": "tsx scripts/generateOpenapi.ts",
+    "openapi:check": "tsx scripts/generateOpenapi.ts --check",
+    "client:generate": "openapi-typescript openapi.json -o client/schema.ts && prettier --write client/schema.ts",
+    "codegen": "npm run openapi:generate && npm run client:generate"
   },
   "repository": {
     "type": "git",
@@ -35,10 +39,10 @@
     "morgan": "^1.10.0",
     "path-to-regexp": "^8.2.0",
     "pg": "^8.15.6",
-    "swagger-jsdoc": "^6.2.8",
     "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {
+    "@apidevtools/swagger-parser": "^12.1.0",
     "@eslint/js": "^9.39.5",
     "@types/bcrypt": "^5.0.2",
     "@types/express": "^5.0.6",
@@ -46,10 +50,11 @@
     "@types/morgan": "^1.9.10",
     "@types/node": "^20.19.43",
     "@types/pg": "^8.21.0",
-    "@types/swagger-jsdoc": "^6.0.4",
     "@types/swagger-ui-express": "^4.1.8",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^9.1.2",
+    "openapi-types": "^12.1.3",
+    "openapi-typescript": "^7.13.0",
     "prettier": "^3.9.6",
     "tsx": "^4.23.11",
     "typescript": "^5.9.3",
