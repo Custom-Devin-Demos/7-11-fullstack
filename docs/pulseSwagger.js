@@ -9,11 +9,29 @@
  * @swagger
  * /pulse:
  *   get:
- *     summary: Get all pulse records
+ *     summary: Get pulse records the caller is authorized to read
  *     tags: [Pulse]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           default: 50
+ *           maximum: 200
+ *       - in: query
+ *         name: offset
+ *         schema:
+ *           type: integer
+ *           default: 0
  *     responses:
+ *       401:
+ *         description: Missing token
+ *       403:
+ *         description: Invalid token
  *       200:
- *         description: List of all pulse readings
+ *         description: Pulse readings for the caller's device (all devices for admins)
  *         content:
  *           application/json:
  *             schema:
@@ -21,8 +39,10 @@
  *               items:
  *                 $ref: '#/components/schemas/Pulse'
  *   post:
- *     summary: Add a new pulse record
+ *     summary: Add a new pulse record for an authorized device
  *     tags: [Pulse]
+ *     security:
+ *       - bearerAuth: []
  *     requestBody:
  *       required: true
  *       content:
@@ -36,6 +56,10 @@
  *               pulse:
  *                 type: integer
  *     responses:
+ *       401:
+ *         description: Missing token
+ *       403:
+ *         description: Not authorized for this device
  *       201:
  *         description: Created pulse record
  *         content:
@@ -50,6 +74,8 @@
  *   get:
  *     summary: Get latest pulse data for a device
  *     tags: [Pulse]
+ *     security:
+ *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id
@@ -72,6 +98,10 @@
  *                 latest_timestamp:
  *                   type: string
  *                   format: date-time
+ *       401:
+ *         description: Missing token
+ *       403:
+ *         description: Not authorized for this device
  *       404:
  *         description: No data found
  */
@@ -82,6 +112,8 @@
  *   get:
  *     summary: Get last 50 pulse readings for a device
  *     tags: [Pulse]
+ *     security:
+ *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id
@@ -103,6 +135,10 @@
  *                   type: array
  *                   items:
  *                     $ref: '#/components/schemas/Pulse'
+ *       401:
+ *         description: Missing token
+ *       403:
+ *         description: Not authorized for this device
  *       404:
  *         description: No trend data found
  */
@@ -110,6 +146,11 @@
 /**
  * @swagger
  * components:
+ *   securitySchemes:
+ *     bearerAuth:
+ *       type: http
+ *       scheme: bearer
+ *       bearerFormat: JWT
  *   schemas:
  *     Pulse:
  *       type: object
