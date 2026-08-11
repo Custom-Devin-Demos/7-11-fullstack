@@ -9,8 +9,10 @@
  * @swagger
  * /users:
  *   get:
- *     summary: Fetch all users
+ *     summary: Fetch users in the caller's company (admin only)
  *     tags: [Users]
+ *     security:
+ *       - bearerAuth: []
  *     responses:
  *       200:
  *         description: Successful response
@@ -37,6 +39,10 @@
  *                     type: string
  *                   role:
  *                     type: string
+ *       401:
+ *         description: Missing or invalid JWT
+ *       403:
+ *         description: Caller is not an admin
 
  *   post:
  *     summary: Create a new user
@@ -54,7 +60,7 @@
  *                 type: string
  *               surname:
  *                 type: string
- *               password_hash:
+ *               password:
  *                 type: string
  *               email:
  *                 type: string
@@ -62,9 +68,6 @@
  *                 type: string
  *               device_id:
  *                 type: string
- *               role:
- *                 type: string
- *                 example: user
  *     responses:
  *       201:
  *         description: User created successfully

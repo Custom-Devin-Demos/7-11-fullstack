@@ -11,6 +11,15 @@ const swaggerDocs = swaggerJsDoc({
       description: "API for IoT sensor data",
     },
     servers: [{ url: "http://localhost:8000/api" }],
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "JWT",
+        },
+      },
+    },
   },
   apis: ["./docs/*Swagger.js"],
 });
