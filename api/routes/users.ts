@@ -2,12 +2,16 @@ import express from "express";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import verifyJWT from "../../controllers/middleware/verifyJWT.js";
+import requireRole from "../../controllers/middleware/requireRole.js";
 import { getConfig } from "../../config/env.js";
-import type { UserRow } from "../../types/db.js";
+import type { PublicUser, UserRow } from "../../types/db.js";
 
 const router = express.Router();
 
 const SALT_ROUNDS = 10;
+
+const PUBLIC_USER_COLUMNS =
+  "id, company_id, firstname, surname, email, phonenumber, device_id, role";
 
 interface RegisterBody {
   company_id?: number;
@@ -17,7 +21,6 @@ interface RegisterBody {
   email?: string;
   phonenumber?: number;
   device_id?: string;
-  role?: string;
 }
 
 interface LoginBody {
@@ -25,9 +28,27 @@ interface LoginBody {
   password?: string;
 }
 
-router.get("/", async (req, res, next) => {
+router.get("/", verifyJWT, requireRole("admin"), async (req, res, next) => {
   try {
-    const result = await req.pool.query<UserRow>("SELECT * FROM users");
+    const caller = await req.pool.query<Pick<UserRow, "company_id">>(
+      "SELECT company_id FROM users WHERE email = $1",
+      [req.user?.email],
+    );
+
+    const callerRow = caller.rows[0];
+
+    if (!callerRow) {
+      res.status(403).json({ error: "Insufficient permissions." });
+      return;
+    }
+
+    const companyId = callerRow.company_id;
+
+    const result = await req.pool.query<PublicUser>(
+      `SELECT ${PUBLIC_USER_COLUMNS} FROM users WHERE company_id IS NOT DISTINCT FROM $1`,
+      [companyId],
+    );
+
     res.status(200).json(result.rows);
   } catch (err) {
     next(err);
@@ -45,7 +66,6 @@ router.post<Record<string, string>, unknown, RegisterBody>(
       email,
       phonenumber,
       device_id,
-      role,
     } = req.body;
 
     try {
@@ -56,9 +76,9 @@ router.post<Record<string, string>, unknown, RegisterBody>(
 
       const password_hash = await bcrypt.hash(password, SALT_ROUNDS);
 
-      await req.pool.query<UserRow>(
+      await req.pool.query(
         `INSERT INTO users (company_id, firstname, surname, password_hash, email, phonenumber, device_id, role)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'user')`,
         [
           company_id,
           firstname,
@@ -67,7 +87,6 @@ router.post<Record<string, string>, unknown, RegisterBody>(
           email,
           phonenumber,
           device_id,
-          role ?? "user",
         ],
       );
 
